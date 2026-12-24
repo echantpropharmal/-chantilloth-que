@@ -845,8 +845,18 @@
     async function init() {
       try {
         const [bufMP, bufPF] = await Promise.all([
-          fetchFirst(['./MP.xlsx', './' + encodeURIComponent('échant par_R MP.xlsx')]),
-          fetchFirst(['./PF.xlsx', './' + encodeURIComponent('échant par_R PF.xlsx')])
+          fetchFirst([
+            './MP.xlsx',
+            './' + encodeURIComponent('échant par_R MP.xlsx'),
+            './' + encodeURIComponent('échant par_R MP.xlsx.xlsx'),
+            './' + encodeURIComponent('échant  MP.xlsx')
+          ]),
+          fetchFirst([
+            './PF.xlsx',
+            './' + encodeURIComponent('échant par_R PF.xlsx'),
+            './' + encodeURIComponent('échant par_R PF.xlsx.xlsx'),
+            './' + encodeURIComponent('échant_PF.xlsx')
+          ])
         ]);
         DATA.files.MP.sheets = parseWorkbook(bufMP);
         DATA.files.PF.sheets = parseWorkbook(bufPF);
