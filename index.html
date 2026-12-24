@@ -518,25 +518,42 @@
         const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
         if (!aoa.length) continue;
 
-        if (name === 'Résumé' || name === 'Liste par produit') {
+        if (name === 'Résumé' || name === 'Liste par produit' || name === 'Liste générale') {
           let headers = [];
           const rows = [];
+          let startCol = 0;
           for (let i = 0; i < aoa.length; i++) {
-            const vals = aoa[i].map(fmtCell);
-            while (vals.length && vals[vals.length - 1] === '') vals.pop();
-            if (!vals.some(Boolean)) continue;
-            if (i < 3 && vals.filter(Boolean).length === 1) continue;
+            const rawVals = aoa[i].map(fmtCell);
+            if (!rawVals.some(Boolean)) continue;
+            if (i < 3 && rawVals.filter(Boolean).length === 1) continue;
             if (!headers.length) {
-              headers = vals;
+              while (startCol < rawVals.length && rawVals[startCol] === '') startCol++;
+              headers = rawVals.slice(startCol);
+              while (headers.length && headers[headers.length - 1] === '') headers.pop();
             } else {
+              const vals = rawVals.slice(startCol);
               while (vals.length < headers.length) vals.push('');
               rows.push([vals.slice(0, headers.length), 0]);
             }
           }
           sheets.push({ name, type: 'summary', headers, rows, etageres: [], redCount: 0 });
         } else {
-          const type = name === 'Sans emplacement' ? 'unassigned' : 'shelf';
-          const headers = aoa[0].map(fmtCell);
+          const type = name === 'Sans emplacement'
+            ? 'unassigned'
+            : (name === 'Tous les produits' ? 'summary' : 'shelf');
+
+          // Find actual header row (handles title/summary rows above headers, e.g. row 4 in R1..R33)
+          let headerRowIdx = 0;
+          for (let i = 0; i < Math.min(8, aoa.length); i++) {
+            const rowVals = (aoa[i] || []).map(fmtCell);
+            const nonEmpty = rowVals.filter(Boolean).length;
+            if (nonEmpty >= 3 || (rowVals[0] && /^emplacement$/i.test(rowVals[0]))) {
+              headerRowIdx = i;
+              break;
+            }
+          }
+
+          const headers = (aoa[headerRowIdx] || []).map(fmtCell);
           while (headers.length && headers[headers.length - 1] === '') headers.pop();
           const ncols = headers.length;
           const rows = [];
@@ -544,7 +561,7 @@
           let redCount = 0;
 
           const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
-          for (let r = 1; r <= range.e.r; r++) {
+          for (let r = headerRowIdx + 1; r <= range.e.r; r++) {
             const rawRow = aoa[r] || [];
             const vals = [];
             for (let c = 0; c < ncols; c++) vals.push(fmtCell(rawRow[c]));
@@ -569,6 +586,79 @@
           });
         }
       }
+
+      // Fallback for sheets whose cells are uncached Excel formulas (e.g. R1..R33 in PF, R*_Actuels in MP)
+      const tous = sheets.find(s => s.name === 'Tous les produits');
+      if (tous && tous.rows.length) {
+        const exitCol = tous.headers.findIndex(h => /date\s+r[ée]elle\s+de\s+sortie/i.test(h));
+        for (const sh of sheets) {
+          const m = sh.name.match(/^R0*(\d+)$/i);
+          if (m && sh.rows.length === 0) {
+            const num = parseInt(m[1], 10);
+            const re = new RegExp(`^R0?${num}(?:-|$)`, 'i');
+            const etagSet = new Set();
+            let redCount = 0;
+            for (const [vals, red] of tous.rows) {
+              if (!re.test((vals[0] || '').trim())) continue;
+              const rowVals = vals.slice(0, sh.headers.length);
+              while (rowVals.length < sh.headers.length) rowVals.push('');
+              const isExited = exitCol >= 0 && Boolean((vals[exitCol] || '').trim());
+              const finalRed = red || (isExited ? 1 : 0);
+              if (finalRed) redCount++;
+              if (rowVals[0]) etagSet.add(rowVals[0]);
+              sh.rows.push([rowVals, finalRed]);
+            }
+            sh.etageres = Array.from(etagSet).sort();
+            sh.redCount = redCount;
+          }
+        }
+
+        const listeGen = sheets.find(s => s.name === 'Liste générale');
+        if (listeGen && listeGen.rows.length) {
+          const prodCol = tous.headers.findIndex(h => /^produit$/i.test(h.trim()));
+          if (prodCol >= 0) {
+            const counts = new Map();
+            for (const [vals] of tous.rows) {
+              const p = (vals[prodCol] || '').trim();
+              if (!p) continue;
+              const cur = counts.get(p) || { total: 0, active: 0 };
+              cur.total++;
+              if (exitCol < 0 || !(vals[exitCol] || '').trim()) cur.active++;
+              counts.set(p, cur);
+            }
+            for (const [vals] of listeGen.rows) {
+              const p = (vals[0] || '').trim();
+              const c = counts.get(p);
+              if (c) {
+                if (vals.length > 1 && !vals[1]) vals[1] = String(c.total);
+                if (vals.length > 2 && !vals[2]) vals[2] = String(c.active);
+              }
+            }
+          }
+        }
+      }
+
+      for (const sh of sheets) {
+        const m = sh.name.match(/^(R\d+)_Actuels$/i);
+        if (m && sh.rows.length === 0) {
+          const base = sheets.find(s => s.name.toLowerCase() === m[1].toLowerCase());
+          if (base && base.rows.length) {
+            const exitCol = base.headers.findIndex(h => /date\s+r[ée]elle\s+de\s+sortie/i.test(h));
+            const etagSet = new Set();
+            for (const [vals, red] of base.rows) {
+              const isExited = exitCol >= 0 && Boolean((vals[exitCol] || '').trim());
+              if (red || isExited) continue;
+              const rowVals = vals.slice(0, sh.headers.length);
+              while (rowVals.length < sh.headers.length) rowVals.push('');
+              if (rowVals[0]) etagSet.add(rowVals[0]);
+              sh.rows.push([rowVals, 0]);
+            }
+            sh.etageres = Array.from(etagSet).sort();
+            sh.redCount = 0;
+          }
+        }
+      }
+
       return sheets;
     }
 
