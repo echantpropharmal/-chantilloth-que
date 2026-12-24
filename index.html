@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Échantiothèque MP & PF — Rayonnages</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --mp: #2563eb;
+      --pf: #059669;
+      --red-bg: #fef2f2;
+      --red-border: #fecaca;
+      --red-text: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: #0f172a;
+      color: white;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 2px 8px rgba(15,23,42,0.18);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.05rem;
+    }
+    .file-tabs {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.08);
+      color: white;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .tab-btn.active-mp { background: var(--mp); border-color: var(--mp); }
+    .tab-btn.active-pf { background: var(--pf); border-color: var(--pf); }
+    .tab-btn.active-qr { background: #7c3aed; border-color: #7c3aed; }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 14px 16px 40px;
+    }
+    .loading-box {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 32px 20px;
+      text-align: center;
+      max-width: 560px;
+      margin: 40px auto;
+    }
+    .shelf-nav {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 4px 0 10px;
+      margin-bottom: 12px;
+      scrollbar-width: thin;
+    }
+    .shelf-pill {
+      flex: 0 0 auto;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .shelf-pill:hover { border-color: #94a3b8; }
+    .shelf-pill.active-mp { background: var(--mp); color: white; border-color: var(--mp); }
+    .shelf-pill.active-pf { background: var(--pf); color: white; border-color: var(--pf); }
+
+    .hero-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .hero-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: white;
+    }
+    .badge-mp { background: var(--mp); }
+    .badge-pf { background: var(--pf); }
+    .hero-title h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+    }
+    .stats {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.82rem;
+    }
+    .stat-chip {
+      background: #f1f5f9;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .stat-chip.red {
+      background: var(--red-bg);
+      color: var(--red-text);
+      border: 1px solid var(--red-border);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .search-input {
+      flex: 1 1 240px;
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+    .search-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.12); }
+
+    .etag-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .chip-btn {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: white;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-btn.active {
+      background: #0f172a;
+      color: white;
+      border-color: #0f172a;
+    }
+
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .table-scroll {
+      overflow-x: auto;
+      max-height: 72vh;
+      overflow-y: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 700;
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 2px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 8px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: top;
+    }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr.row-red {
+      background: var(--red-bg);
+      color: var(--red-text);
+    }
+    tbody tr.row-red:hover { background: #fee2e2; }
+
+    .pagination {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      background: #f8fafc;
+      font-size: 0.84rem;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pagination button, .btn {
+      padding: 6px 12px;
+      border: 1px solid #cbd5e1;
+      background: white;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.86rem;
+    }
+    .btn-primary {
+      background: #0f172a;
+      color: white;
+      border-color: #0f172a;
+    }
+    .pagination button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .empty { padding: 36px; text-align: center; color: var(--muted); }
+
+    /* QR View */
+    .qr-toolbar {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .qr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+      gap: 14px;
+    }
+    .qr-card {
+      background: white;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .qr-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .qr-shelf {
+      font-size: 1.4rem;
+      font-weight: 800;
+      margin: 4px 0 8px;
+    }
+    .qr-box img {
+      width: 156px;
+      height: 156px;
+      display: block;
+      margin: 0 auto 8px;
+    }
+    .qr-url {
+      font-size: 0.62rem;
+      color: #64748b;
+      word-break: break-all;
+    }
+
+    @media print {
+      header, .qr-toolbar, #authOverlay { display: none !important; }
+      body { background: white; }
+      .container { padding: 0; max-width: none; }
+      .qr-grid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+      .qr-card { border: 1px dashed #94a3b8; padding: 10px; }
+    }
+
+    /* Auth Lock Screen */
+    #authOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    #authOverlay.hidden { display: none; }
+    .auth-card {
+      background: white;
+      border-radius: 16px;
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+      text-align: center;
+    }
+    .auth-icon {
+      font-size: 2.4rem;
+      margin-bottom: 8px;
+    }
+    .auth-card h2 {
+      margin: 0 0 6px;
+      font-size: 1.3rem;
+      color: var(--text);
+    }
+    .auth-card p {
+      margin: 0 0 16px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .auth-target {
+      display: inline-block;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+    .auth-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .auth-input {
+      width: 100%;
+      padding: 11px 42px 11px 14px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 1rem;
+      outline: none;
+    }
+    .auth-input:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+    .auth-toggle {
+      position: absolute;
+      right: 8px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      font-size: 1.1rem;
+      padding: 4px 6px;
+      color: var(--muted);
+    }
+    .auth-btn {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 10px;
+      background: #0f172a;
+      color: white;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .auth-btn:hover { background: #1e293b; }
+    .auth-error {
+      color: #b91c1c;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .auth-error.visible { display: block; }
+    @keyframes authShake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .shake { animation: authShake 0.32s ease; }
+  </style>
+</head>
+<body>
+  <div id="authOverlay">
+    <div class="auth-card" id="authCard">
+      <div class="auth-icon">🔒</div>
+      <h2>Échantiothèque — Accès protégé</h2>
+      <p>Veuillez saisir le mot de passe pour consulter les données.</p>
+      <div id="authTargetBadge" class="auth-target" style="display:none;"></div>
+      <form onsubmit="handleAuthSubmit(event)">
+        <div class="auth-input-wrap">
+          <input id="authPassword" class="auth-input" type="password" placeholder="Mot de passe" autocomplete="current-password" required />
+          <button type="button" class="auth-toggle" onclick="toggleAuthPassword()" title="Afficher / masquer">👁️</button>
+        </div>
+        <div id="authError" class="auth-error">Mot de passe incorrect. Veuillez réessayer.</div>
+        <button type="submit" class="auth-btn">Déverrouiller</button>
+      </form>
+    </div>
+  </div>
+
+  <header id="mainHeader" style="display:none;">
+    <div class="brand">
+      <span>📦 Échantiothèque</span>
+    </div>
+    <div class="file-tabs">
+      <button id="btnMP" class="tab-btn" onclick="selectFile('MP')">MP (Matières Premières)</button>
+      <button id="btnPF" class="tab-btn" onclick="selectFile('PF')">PF (Produits Finis)</button>
+      <button id="btnQR" class="tab-btn" onclick="openQrView()">📱 QR Codes (Imprimer)</button>
+      <button id="btnLock" class="tab-btn" onclick="lockApp()" title="Verrouiller l'accès">🔒 Verrouiller</button>
+    </div>
+  </header>
+
+  <div class="container" id="app" style="display:none;">
+    <div class="loading-box" id="loadingBox">
+      <h2 style="margin-top:0;">Chargement des fichiers Excel…</h2>
+      <p style="color:#64748b;">Lecture de <code>MP.xlsx</code> et <code>PF.xlsx</code> en cours.</p>
+    </div>
+  </div>
+
+  <script>
+    const PAGE_SIZE = 150;
+    const DATA = { files: { MP: { sheets: [] }, PF: { sheets: [] } } };
+    let state = {
+      view: 'shelf', // 'shelf' | 'qr'
+      file: 'MP',
+      shelf: 'R40',
+      etag: 'ALL',
+      red: 'ALL',
+      q: '',
+      page: 1,
+      qrFilter: 'ALL',
+      qrType: 'ALL'
+    };
+
+    function fmtCell(val) {
+      if (val === null || val === undefined) return '';
+      if (val instanceof Date && !isNaN(val)) {
+        const y = val.getFullYear();
+        const m = String(val.getMonth() + 1).padStart(2, '0');
+        const d = String(val.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+      return String(val).trim();
+    }
+
+    function isRedCell(cell) {
+      if (!cell || !cell.s) return false;
+      const fg = cell.s.fgColor && cell.s.fgColor.rgb ? cell.s.fgColor.rgb.toUpperCase() : '';
+      const bg = cell.s.bgColor && cell.s.bgColor.rgb ? cell.s.bgColor.rgb.toUpperCase() : '';
+      const fc = cell.s.font && cell.s.font.color && cell.s.font.color.rgb ? cell.s.font.color.rgb.toUpperCase() : '';
+      for (const hex of [fg, bg, fc]) {
+        if (hex.length >= 6) {
+          const h = hex.length === 8 ? hex.slice(2) : hex;
+          const r = parseInt(h.slice(0, 2), 16);
+          const g = parseInt(h.slice(2, 4), 16);
+          const b = parseInt(h.slice(4, 6), 16);
+          if (r > 150 && g < 80 && b < 80) return true;
+        }
+      }
+      return false;
+    }
+
+    function parseWorkbook(buf) {
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true, cellStyles: true });
+      const sheets = [];
+      for (const name of wb.SheetNames) {
+        const ws = wb.Sheets[name];
+        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
+        if (!aoa.length) continue;
+
+        if (name === 'Résumé' || name === 'Liste par produit') {
+          let headers = [];
+          const rows = [];
+          for (let i = 0; i < aoa.length; i++) {
+            const vals = aoa[i].map(fmtCell);
+            while (vals.length && vals[vals.length - 1] === '') vals.pop();
+            if (!vals.some(Boolean)) continue;
+            if (i < 3 && vals.filter(Boolean).length === 1) continue;
+            if (!headers.length) {
+              headers = vals;
+            } else {
+              while (vals.length < headers.length) vals.push('');
+              rows.push([vals.slice(0, headers.length), 0]);
+            }
+          }
+          sheets.push({ name, type: 'summary', headers, rows, etageres: [], redCount: 0 });
+        } else {
+          const type = name === 'Sans emplacement' ? 'unassigned' : 'shelf';
+          const headers = aoa[0].map(fmtCell);
+          while (headers.length && headers[headers.length - 1] === '') headers.pop();
+          const ncols = headers.length;
+          const rows = [];
+          const etagSet = new Set();
+          let redCount = 0;
+
+          const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+          for (let r = 1; r <= range.e.r; r++) {
+            const rawRow = aoa[r] || [];
+            const vals = [];
+            for (let c = 0; c < ncols; c++) vals.push(fmtCell(rawRow[c]));
+            if (!vals.some(Boolean)) continue;
+
+            let red = 0;
+            for (let c = 0; c < Math.min(4, ncols); c++) {
+              const addr = XLSX.utils.encode_cell({ r, c });
+              if (isRedCell(ws[addr])) { red = 1; break; }
+            }
+            if (red) redCount++;
+            if (vals[0] && type === 'shelf') etagSet.add(vals[0]);
+            rows.push([vals, red]);
+          }
+          sheets.push({
+            name,
+            type,
+            headers,
+            rows,
+            etageres: Array.from(etagSet).sort(),
+            redCount
+          });
+        }
+      }
+      return sheets;
+    }
+
+    function readUrlState() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('view') === 'qr') {
+        state.view = 'qr';
+        return;
+      }
+      state.view = 'shelf';
+      let f = params.get('file');
+      let s = params.get('shelf');
+      if (!f && window.location.hash) {
+        const parts = window.location.hash.replace(/^#/, '').split('/');
+        if (parts.length >= 2) {
+          f = decodeURIComponent(parts[0]);
+          s = decodeURIComponent(parts[1]);
+        }
+      }
+      if (f && DATA.files[f.toUpperCase()] && DATA.files[f.toUpperCase()].sheets.length) {
+        state.file = f.toUpperCase();
+      }
+      const sheets = DATA.files[state.file].sheets;
+      if (s && sheets.some(sh => sh.name === s)) {
+        state.shelf = s;
+      } else if (sheets.length) {
+        const firstShelf = sheets.find(sh => sh.type === 'shelf') || sheets[0];
+        state.shelf = firstShelf.name;
+      }
+    }
+
+    function pushUrlState() {
+      const url = new URL(window.location.href);
+      if (state.view === 'qr') {
+        url.search = '?view=qr';
+      } else {
+        url.search = `?file=${encodeURIComponent(state.file)}&shelf=${encodeURIComponent(state.shelf)}`;
+      }
+      window.history.replaceState({}, '', url.toString());
+    }
+
+    function selectFile(f) {
+      state.view = 'shelf';
+      state.file = f;
+      const sheets = DATA.files[f].sheets;
+      const firstShelf = sheets.find(sh => sh.type === 'shelf') || sheets[0];
+      state.shelf = firstShelf ? firstShelf.name : '';
+      state.etag = 'ALL';
+      state.red = 'ALL';
+      state.q = '';
+      state.page = 1;
+      pushUrlState();
+      render();
+    }
+
+    function selectShelf(s) {
+      state.view = 'shelf';
+      state.shelf = s;
+      state.etag = 'ALL';
+      state.red = 'ALL';
+      state.page = 1;
+      pushUrlState();
+      render();
+    }
+
+    function openQrView() {
+      state.view = 'qr';
+      pushUrlState();
+      render();
+    }
+
+    function esc(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function render() {
+      document.getElementById('btnMP').className = 'tab-btn' + (state.view === 'shelf' && state.file === 'MP' ? ' active-mp' : '');
+      document.getElementById('btnPF').className = 'tab-btn' + (state.view === 'shelf' && state.file === 'PF' ? ' active-pf' : '');
+      document.getElementById('btnQR').className = 'tab-btn' + (state.view === 'qr' ? ' active-qr' : '');
+
+      if (state.view === 'qr') {
+        renderQrView();
+        return;
+      }
+
+      const sheets = DATA.files[state.file].sheets;
+      const sh = sheets.find(x => x.name === state.shelf) || sheets[0];
+      if (!sh) return;
+
+      document.title = `${state.file} — ${sh.name} | Échantiothèque`;
+      const baseUrl = window.location.origin + window.location.pathname;
+
+      const pillsHtml = sheets.map(item => {
+        const active = item.name === sh.name ? (state.file === 'MP' ? ' active-mp' : ' active-pf') : '';
+        return `<button class="shelf-pill${active}" onclick='selectShelf(${JSON.stringify(item.name)})'>${esc(item.name)}</button>`;
+      }).join('');
+
+      const etagsHtml = sh.etageres.length
+        ? `<div class="etag-bar">
+            <button class="chip-btn${state.etag === 'ALL' ? ' active' : ''}" onclick="setEtag('ALL')">Toutes (${sh.etageres.length})</button>
+            ${sh.etageres.map(e => `<button class="chip-btn${state.etag === e ? ' active' : ''}" onclick='setEtag(${JSON.stringify(e)})'>${esc(e)}</button>`).join('')}
+           </div>`
+        : '';
+
+      document.getElementById('app').innerHTML = `
+        <div class="shelf-nav" id="shelfNav">${pillsHtml}</div>
+        <div class="hero-card">
+          <div class="hero-top">
+            <div class="hero-title">
+              <span class="badge ${state.file === 'MP' ? 'badge-mp' : 'badge-pf'}">${state.file}</span>
+              <h1>${esc(sh.name)}</h1>
+            </div>
+            <div class="stats">
+              <span class="stat-chip">${sh.rows.length} lignes</span>
+              ${sh.etageres.length ? `<span class="stat-chip">${sh.etageres.length} étagères</span>` : ''}
+              ${sh.redCount > 0 ? `<span class="stat-chip red">${sh.redCount} en rouge</span>` : ''}
+            </div>
+          </div>
+          <div class="controls">
+            <input id="searchInput" class="search-input" type="search" value="${esc(state.q)}" placeholder="Rechercher (produit, désignation, n° lot, contrôle, opérateur...)" oninput="onSearch()" />
+            ${sh.redCount > 0 ? `
+              <select id="redFilter" class="chip-btn" onchange="onSearch()" style="padding:9px 12px;">
+                <option value="ALL" ${state.red==='ALL'?'selected':''}>Toutes les lignes</option>
+                <option value="OK" ${state.red==='OK'?'selected':''}>En stock (normales)</option>
+                <option value="RED" ${state.red==='RED'?'selected':''}>En rouge / Sortis</option>
+              </select>` : ''}
+          </div>
+          ${etagsHtml}
+        </div>
+        <div class="table-wrap">
+          <div class="table-scroll">
+            <table>
+              <thead id="tableHead"></thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+          <div class="pagination" id="pagination"></div>
+        </div>
+      `;
+
+      renderTable(sh);
+      const activePill = document.querySelector('#shelfNav .active-mp, #shelfNav .active-pf');
+      if (activePill) activePill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+
+    function setEtag(e) {
+      state.etag = e;
+      state.page = 1;
+      render();
+    }
+
+    function onSearch() {
+      const inp = document.getElementById('searchInput');
+      const redSel = document.getElementById('redFilter');
+      state.q = inp ? inp.value.trim().toLowerCase() : '';
+      state.red = redSel ? redSel.value : 'ALL';
+      state.page = 1;
+      const sh = DATA.files[state.file].sheets.find(x => x.name === state.shelf);
+      renderTable(sh);
+    }
+
+    function renderTable(sh) {
+      const thead = document.getElementById('tableHead');
+      const tbody = document.getElementById('tableBody');
+      const pag = document.getElementById('pagination');
+      if (!thead || !tbody) return;
+
+      thead.innerHTML = '<tr>' + sh.headers.map(h => `<th>${esc(h)}</th>`).join('') + '</tr>';
+
+      const filtered = sh.rows.filter(([vals, isRed]) => {
+        if (state.etag !== 'ALL' && vals[0] !== state.etag) return false;
+        if (state.red === 'RED' && !isRed) return false;
+        if (state.red === 'OK' && isRed) return false;
+        if (state.q && !vals.join(' ').toLowerCase().includes(state.q)) return false;
+        return true;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (state.page > totalPages) state.page = totalPages;
+      const start = (state.page - 1) * PAGE_SIZE;
+      const slice = filtered.slice(start, start + PAGE_SIZE);
+
+      if (!slice.length) {
+        tbody.innerHTML = `<tr><td colspan="${sh.headers.length}" class="empty">Aucun résultat trouvé.</td></tr>`;
+      } else {
+        tbody.innerHTML = slice.map(([vals, isRed]) =>
+          `<tr${isRed ? ' class="row-red"' : ''}>${vals.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`
+        ).join('');
+      }
+
+      pag.innerHTML = `
+        <span>Affichage ${filtered.length ? start + 1 : 0}–${Math.min(start + PAGE_SIZE, filtered.length)} sur <strong>${filtered.length}</strong> résultats</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button ${state.page <= 1 ? 'disabled' : ''} onclick="goPage(${state.page - 1})">Précédent</button>
+          <span>Page ${state.page} / ${totalPages}</span>
+          <button ${state.page >= totalPages ? 'disabled' : ''} onclick="goPage(${state.page + 1})">Suivant</button>
+        </div>
+      `;
+    }
+
+    function goPage(p) {
+      state.page = p;
+      const sh = DATA.files[state.file].sheets.find(x => x.name === state.shelf);
+      renderTable(sh);
+      document.querySelector('.table-scroll').scrollTop = 0;
+    }
+
+    function makeQrDataUrl(text) {
+      const qr = qrcode(0, 'M');
+      qr.addData(text);
+      qr.make();
+      return qr.createDataURL(6, 2);
+    }
+
+    function renderQrView() {
+      document.title = 'QR Codes — Échantiothèque MP & PF';
+      const baseUrl = window.location.origin + window.location.pathname;
+      const cards = [];
+      for (const fkey of ['MP', 'PF']) {
+        if (state.qrFilter !== 'ALL' && state.qrFilter !== fkey) continue;
+        for (const sh of DATA.files[fkey].sheets) {
+          if (state.qrType === 'shelf' && sh.type !== 'shelf') continue;
+          const targetUrl = `${baseUrl}?file=${fkey}&shelf=${encodeURIComponent(sh.name)}`;
+          const imgSrc = makeQrDataUrl(targetUrl);
+          const etags = sh.etageres.length ? sh.etageres.join(', ') : (sh.type === 'summary' ? 'Vue récapitulative' : 'Sans emplacement');
+          cards.push(`
+            <div class="qr-card">
+              <div class="qr-card-top">
+                <span class="badge ${fkey === 'MP' ? 'badge-mp' : 'badge-pf'}">${fkey}</span>
+                <span style="font-size:0.75rem;color:#64748b;font-weight:600;">${sh.rows.length} lignes</span>
+              </div>
+              <div class="qr-shelf">${esc(sh.name)}</div>
+              <div class="qr-box"><img src="${imgSrc}" alt="QR ${fkey} ${esc(sh.name)}" /></div>
+              <div style="font-size:0.74rem;color:#334155;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(etags)}</div>
+              <div class="qr-url">${esc(targetUrl)}</div>
+            </div>
+          `);
+        }
+      }
+
+      document.getElementById('app').innerHTML = `
+        <div class="qr-toolbar">
+          <div>
+            <strong style="font-size:1.1rem;">QR Codes (${cards.length} pages)</strong>
+            <div style="font-size:0.82rem;color:#64748b;">Générés automatiquement pour : <code>${esc(baseUrl)}</code></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select class="btn" onchange="state.qrFilter=this.value;renderQrView();">
+              <option value="ALL" ${state.qrFilter==='ALL'?'selected':''}>Tous (MP + PF)</option>
+              <option value="MP" ${state.qrFilter==='MP'?'selected':''}>MP uniquement</option>
+              <option value="PF" ${state.qrFilter==='PF'?'selected':''}>PF uniquement</option>
+            </select>
+            <select class="btn" onchange="state.qrType=this.value;renderQrView();">
+              <option value="ALL" ${state.qrType==='ALL'?'selected':''}>Toutes les feuilles</option>
+              <option value="shelf" ${state.qrType==='shelf'?'selected':''}>Rayonnages (R*) uniquement</option>
+            </select>
+            <button class="btn btn-primary" onclick="window.print()">🖨️ Imprimer / PDF</button>
+          </div>
+        </div>
+        <div class="qr-grid">${cards.join('')}</div>
+      `;
+    }
+
+    async function fetchFirst(urls) {
+      for (const u of urls) {
+        try {
+          const res = await fetch(u, { cache: 'no-store' });
+          if (res.ok) return await res.arrayBuffer();
+        } catch (e) {}
+      }
+      throw new Error('Fichier introuvable: ' + urls.join(' ou '));
+    }
+
+    async function init() {
+      try {
+        const [bufMP, bufPF] = await Promise.all([
+          fetchFirst(['./MP.xlsx', './' + encodeURIComponent('échant par_R MP.xlsx')]),
+          fetchFirst(['./PF.xlsx', './' + encodeURIComponent('échant par_R PF.xlsx')])
+        ]);
+        DATA.files.MP.sheets = parseWorkbook(bufMP);
+        DATA.files.PF.sheets = parseWorkbook(bufPF);
+        readUrlState();
+        render();
+      } catch (err) {
+        document.getElementById('loadingBox').innerHTML = `
+          <h2 style="margin-top:0;color:#b91c1c;">Impossible de charger MP.xlsx / PF.xlsx</h2>
+          <p style="color:#475569;font-size:0.92rem;">Assurez-vous que <code>index.html</code> et les fichiers Excel sont dans le même dossier sur votre hébergeur (GitHub Pages / Netlify).</p>
+          <p style="color:#64748b;font-size:0.82rem;">(${esc(err.message)})</p>
+        `;
+      }
+    }
+
+    const AUTH_HASH = 'bd17dd86f792d4cde13a7653d1e954a32daa03842274578d3d3909bee279cd92';
+    const AUTH_STORAGE_KEY = 'echantiotheque_auth_v1';
+    let dataLoaded = false;
+
+    function sha256Fallback(ascii) {
+      const rightRotate = (v, a) => (v >>> a) | (v << (32 - a));
+      const maxWord = Math.pow(2, 32);
+      const lengthProperty = 'length';
+      let i, j, result = '';
+      const words = [], asciiBitLength = ascii[lengthProperty] * 8;
+      let hash = [], k = [];
+      let primeCounter = 0;
+      const isComposite = {};
+      for (let candidate = 2; primeCounter < 64; candidate++) {
+        if (!isComposite[candidate]) {
+          for (i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+          hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+          k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+        }
+      }
+      ascii += '\x80';
+      while (ascii[lengthProperty] % 64 - 56) ascii += '\x00';
+      for (i = 0; i < ascii[lengthProperty]; i++) {
+        j = ascii.charCodeAt(i);
+        if (j >> 8) return '';
+        words[i >> 2] |= j << ((3 - i) % 4) * 8;
+      }
+      words[words[lengthProperty]] = ((asciiBitLength / maxWord) | 0);
+      words[words[lengthProperty]] = asciiBitLength;
+      for (j = 0; j < words[lengthProperty];) {
+        const w = words.slice(j, j += 16);
+        const oldHash = hash.slice(0);
+        for (i = 0; i < 64; i++) {
+          const w15 = w[i - 15], w2 = w[i - 2];
+          const a = hash[0], e = hash[4];
+          const temp1 = hash[7]
+            + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+            + ((e & hash[5]) ^ ((~e) & hash[6]))
+            + k[i]
+            + (w[i] = (i < 16) ? w[i] : (
+              w[i - 16]
+              + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+              + w[i - 7]
+              + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+            ) | 0);
+          const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+            + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+          hash = [(temp1 + temp2) | 0].concat(hash);
+          hash[4] = (hash[4] + temp1) | 0;
+        }
+        for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+      }
+      for (i = 0; i < 8; i++) {
+        for (j = 3; j + 1; j--) {
+          const b = (hash[i] >> (j * 8)) & 255;
+          result += ((b < 16) ? 0 : '') + b.toString(16);
+        }
+      }
+      return result;
+    }
+
+    async function sha256Hex(text) {
+      if (window.crypto && window.crypto.subtle && typeof TextEncoder !== 'undefined') {
+        try {
+          const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        } catch (e) {}
+      }
+      const utf8 = unescape(encodeURIComponent(text));
+      return sha256Fallback(utf8);
+    }
+
+    function isAuthenticated() {
+      try {
+        return sessionStorage.getItem(AUTH_STORAGE_KEY) === AUTH_HASH;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function showAuthTargetBadge() {
+      const params = new URLSearchParams(window.location.search);
+      const badge = document.getElementById('authTargetBadge');
+      if (!badge) return;
+      const f = params.get('file');
+      const s = params.get('shelf');
+      if (f && s) {
+        badge.textContent = `📍 Rayonnage demandé : ${f.toUpperCase()} — ${s}`;
+        badge.style.display = 'inline-block';
+      } else if (params.get('view') === 'qr') {
+        badge.textContent = '📱 Page QR Codes';
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+
+    function unlockUI() {
+      document.getElementById('authOverlay').classList.add('hidden');
+      document.getElementById('mainHeader').style.display = 'flex';
+      document.getElementById('app').style.display = 'block';
+      if (!dataLoaded) {
+        dataLoaded = true;
+        init();
+      } else {
+        readUrlState();
+        render();
+      }
+    }
+
+    function lockApp() {
+      try { sessionStorage.removeItem(AUTH_STORAGE_KEY); } catch (e) {}
+      document.getElementById('mainHeader').style.display = 'none';
+      document.getElementById('app').style.display = 'none';
+      document.getElementById('authPassword').value = '';
+      document.getElementById('authError').classList.remove('visible');
+      document.getElementById('authOverlay').classList.remove('hidden');
+      showAuthTargetBadge();
+      setTimeout(() => document.getElementById('authPassword').focus(), 50);
+    }
+
+    function toggleAuthPassword() {
+      const inp = document.getElementById('authPassword');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+      inp.focus();
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const inp = document.getElementById('authPassword');
+      const err = document.getElementById('authError');
+      const card = document.getElementById('authCard');
+      const digest = await sha256Hex(inp.value);
+      if (digest === AUTH_HASH) {
+        err.classList.remove('visible');
+        try { sessionStorage.setItem(AUTH_STORAGE_KEY, AUTH_HASH); } catch (ex) {}
+        unlockUI();
+      } else {
+        err.classList.add('visible');
+        card.classList.remove('shake');
+        void card.offsetWidth;
+        card.classList.add('shake');
+        inp.select();
+      }
+    }
+
+    window.addEventListener('popstate', () => { if (isAuthenticated()) { readUrlState(); render(); } });
+    window.addEventListener('hashchange', () => { if (isAuthenticated()) { readUrlState(); render(); } });
+
+    if (isAuthenticated()) {
+      unlockUI();
+    } else {
+      showAuthTargetBadge();
+      setTimeout(() => {
+        const inp = document.getElementById('authPassword');
+        if (inp) inp.focus();
+      }, 50);
+    }
+  </script>
+</body>
+</html>
